@@ -884,6 +884,7 @@ dependencies = [
  "nmp-store",
  "nostr",
  "redb",
+ "rustix",
  "tokio",
 ]
 

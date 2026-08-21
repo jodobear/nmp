@@ -6,6 +6,7 @@ use nmp::{Demand, Engine, EngineConfig, EngineError, Filter, Freshness, LiveQuer
 use nmp_store::RedbStore;
 use nostr::RelayUrl;
 use redb::Database;
+use rustix::fs::{flock, FlockOperation};
 
 const REDB_PATH: &str = "/data/local/tmp/nmp-acquisition-156-redb.redb";
 const LOCK_PATH: &str = "/data/local/tmp/nmp-acquisition-156-lock.redb";
@@ -42,10 +43,20 @@ fn main() {
         Ok(lock) => lock,
         Err(_) => fail("LOCK"),
     };
-    if lock.try_lock().is_err() || lock.unlock().is_err() {
+    if lock.try_lock().is_ok() {
         fail("LOCK");
     }
-    println!("LOCK_OK");
+    let other = match OpenOptions::new().read(true).write(true).open(LOCK_PATH) {
+        Ok(other) => other,
+        Err(_) => fail("FLOCK"),
+    };
+    if flock(&lock, FlockOperation::NonBlockingLockExclusive).is_err()
+        || flock(&other, FlockOperation::NonBlockingLockExclusive).is_ok()
+        || flock(&lock, FlockOperation::Unlock).is_err()
+    {
+        fail("FLOCK");
+    }
+    println!("FLOCK_OK");
 
     let store = match RedbStore::open(STORE_PATH) {
         Ok(store) => store,
