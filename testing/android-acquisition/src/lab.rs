@@ -10,6 +10,17 @@ async fn main() {
         .expect("fixture event signs");
     let _relay = RelayLab::start_on_port(7001, Script::new().seed(vec![event])).await;
     println!("RELAY_READY");
-    let mut input = String::new();
-    let _ = std::io::stdin().read_line(&mut input);
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let record = _relay.record();
+        if !record.reqs().is_empty() && !record.eosed_subscription_ids().is_empty() {
+            println!("RELAY_SERVED");
+            break;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            std::process::exit(1);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    std::future::pending::<()>().await;
 }

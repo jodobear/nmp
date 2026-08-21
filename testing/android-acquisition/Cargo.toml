@@ -27,4 +27,4 @@ rustix = { version = "1.1.4", features = ["fs"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 nmp-relay-lab = { path = "../../crates/nmp-relay-lab", optional = true }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util"] , optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "time"] , optional = true }

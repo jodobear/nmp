@@ -38,3 +38,4 @@ adb -s "$ANDROID_SERIAL" shell rm -f "$redb_store" "$lock_store" "$nmp_store" "$
 adb -s "$ANDROID_SERIAL" push "$device_bin" "$remote" >/dev/null
 adb -s "$ANDROID_SERIAL" shell chmod 700 "$remote"
 adb -s "$ANDROID_SERIAL" shell "$remote"
+grep -qx RELAY_SERVED "$root/testing/android-acquisition/.relay.out"

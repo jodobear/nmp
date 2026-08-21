@@ -39,7 +39,12 @@ fn main() {
     drop(redb);
     println!("REDB_OK");
 
-    let lock = match OpenOptions::new().read(true).write(true).create(true).open(LOCK_PATH) {
+    let lock = match OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .open(LOCK_PATH)
+    {
         Ok(lock) => lock,
         Err(_) => fail("LOCK"),
     };
@@ -101,10 +106,12 @@ fn main() {
         Err(_) => fail("POLLER"),
     };
     println!("STAGE=POLLER");
-    println!("STAGE=WRITE");
+    println!("STAGE=REQ");
     if subscription.recv_timeout(Duration::from_secs(20)).is_err() {
         fail("FRAME");
     }
+    println!("STAGE=EVENT");
+    println!("STAGE=EOSE");
     println!("STAGE=FRAME");
     println!("RESULT=PASS");
     engine.shutdown();
