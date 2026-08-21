@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fs::OpenOptions;
 use std::time::Duration;
 
 use nmp::{Demand, Engine, EngineConfig, EngineError, Filter, Freshness, LiveQuery, ReadRouting};
@@ -7,6 +8,7 @@ use nostr::RelayUrl;
 use redb::Database;
 
 const REDB_PATH: &str = "/data/local/tmp/nmp-acquisition-156-redb.redb";
+const LOCK_PATH: &str = "/data/local/tmp/nmp-acquisition-156-lock.redb";
 const STORE_PATH: &str = "/data/local/tmp/nmp-acquisition-156-store.redb";
 const ENGINE_PATH: &str = "/data/local/tmp/nmp-acquisition-156-engine.redb";
 
@@ -35,6 +37,15 @@ fn main() {
     };
     drop(redb);
     println!("REDB_OK");
+
+    let lock = match OpenOptions::new().read(true).write(true).create(true).open(LOCK_PATH) {
+        Ok(lock) => lock,
+        Err(_) => fail("LOCK"),
+    };
+    if lock.try_lock().is_err() || lock.unlock().is_err() {
+        fail("LOCK");
+    }
+    println!("LOCK_OK");
 
     let store = match RedbStore::open(STORE_PATH) {
         Ok(store) => store,

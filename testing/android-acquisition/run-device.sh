@@ -7,6 +7,7 @@ host_bin="$root/testing/android-acquisition/target/debug/nmp-relay-lab"
 device_bin="$root/testing/android-acquisition/target/x86_64-linux-android/release/device"
 remote=/data/local/tmp/nmp-acquisition-156
 redb_store=/data/local/tmp/nmp-acquisition-156-redb.redb
+lock_store=/data/local/tmp/nmp-acquisition-156-lock.redb
 nmp_store=/data/local/tmp/nmp-acquisition-156-store.redb
 engine_store=/data/local/tmp/nmp-acquisition-156-engine.redb
 lab_pid=''
@@ -15,7 +16,7 @@ cleanup() {
   if [[ -n "$lab_pid" ]]; then kill "$lab_pid" 2>/dev/null || true; wait "$lab_pid" 2>/dev/null || true; fi
   adb -s "$ANDROID_SERIAL" reverse --remove tcp:7001 2>/dev/null || true
   adb -s "$ANDROID_SERIAL" shell rm -f "$remote" 2>/dev/null || true
-  adb -s "$ANDROID_SERIAL" shell rm -f "$redb_store" "$nmp_store" "$engine_store" 2>/dev/null || true
+  adb -s "$ANDROID_SERIAL" shell rm -f "$redb_store" "$lock_store" "$nmp_store" "$engine_store" 2>/dev/null || true
   rm -f "$root/testing/android-acquisition/.relay.out"
 }
 trap cleanup EXIT
@@ -33,7 +34,7 @@ if [[ "$abi" != x86_64 ]]; then
   exit 2
 fi
 adb -s "$ANDROID_SERIAL" reverse tcp:7001 tcp:7001
-adb -s "$ANDROID_SERIAL" shell rm -f "$redb_store" "$nmp_store" "$engine_store"
+adb -s "$ANDROID_SERIAL" shell rm -f "$redb_store" "$lock_store" "$nmp_store" "$engine_store"
 adb -s "$ANDROID_SERIAL" push "$device_bin" "$remote" >/dev/null
 adb -s "$ANDROID_SERIAL" shell chmod 700 "$remote"
 adb -s "$ANDROID_SERIAL" shell "$remote"
