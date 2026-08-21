@@ -1,9 +1,9 @@
 # Android acquisition reproducer
 
 Public NMP API only. `device` opens a live kind-24900 query against a caller-supplied
-Android serial's reversed localhost relay. It uses one runner-owned temporary persistent
-store, because Android applications must provide their app-private store root. Output contains
-only closed stage names.
+Android serial's reversed localhost relay. It first isolates direct redb and production
+`RedbStore::open` against distinct runner-owned files, then opens the same query with an
+explicit engine store. Output contains only closed owner/stage names.
 
 Build host lab and Android device binaries from the pinned Upay Nix environment, then:
 

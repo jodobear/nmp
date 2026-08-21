@@ -20,7 +20,9 @@ host-lab = ["dep:nmp-relay-lab", "dep:tokio"]
 
 [dependencies]
 nmp = { path = "../../crates/nmp" }
+nmp-store = { path = "../../crates/nmp-store" }
 nostr = "0.44.4"
+redb = "4.1.0"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 nmp-relay-lab = { path = "../../crates/nmp-relay-lab", optional = true }

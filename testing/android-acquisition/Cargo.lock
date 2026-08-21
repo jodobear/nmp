@@ -881,7 +881,9 @@ version = "0.0.0"
 dependencies = [
  "nmp",
  "nmp-relay-lab",
+ "nmp-store",
  "nostr",
+ "redb",
  "tokio",
 ]
 

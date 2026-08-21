@@ -2,7 +2,13 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use nmp::{Demand, Engine, EngineConfig, EngineError, Filter, Freshness, LiveQuery, ReadRouting};
+use nmp_store::RedbStore;
 use nostr::RelayUrl;
+use redb::Database;
+
+const REDB_PATH: &str = "/data/local/tmp/nmp-acquisition-156-redb.redb";
+const STORE_PATH: &str = "/data/local/tmp/nmp-acquisition-156-store.redb";
+const ENGINE_PATH: &str = "/data/local/tmp/nmp-acquisition-156-engine.redb";
 
 fn fail(stage: &str) -> ! {
     println!("RESULT=FAIL stage={stage}");
@@ -23,6 +29,20 @@ fn connect_fail(error: EngineError) -> ! {
 }
 
 fn main() {
+    let redb = match Database::create(REDB_PATH) {
+        Ok(redb) => redb,
+        Err(_) => fail("REDB"),
+    };
+    drop(redb);
+    println!("REDB_OK");
+
+    let store = match RedbStore::open(STORE_PATH) {
+        Ok(store) => store,
+        Err(_) => fail("STORE"),
+    };
+    drop(store);
+    println!("STORE_OK");
+
     let relay = match RelayUrl::parse("ws://127.0.0.1:7001") {
         Ok(relay) => relay,
         Err(_) => fail("PLAN"),
@@ -44,13 +64,14 @@ fn main() {
     println!("STAGE=PLAN");
 
     let engine = match Engine::new(EngineConfig {
-        store_path: Some("/data/local/tmp/nmp-acquisition-156.redb".to_string()),
+        store_path: Some(ENGINE_PATH.to_string()),
         max_relays: 1,
         ..EngineConfig::default()
     }) {
         Ok(engine) => engine,
         Err(error) => connect_fail(error),
     };
+    println!("ENGINE_OK");
     println!("STAGE=CONNECT");
 
     let subscription = match engine.observe(query, None) {
