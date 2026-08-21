@@ -1,0 +1,27 @@
+[package]
+name = "nmp-android-acquisition"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "device"
+path = "src/device.rs"
+
+[[bin]]
+name = "nmp-relay-lab"
+path = "src/lab.rs"
+required-features = ["host-lab"]
+
+[features]
+host-lab = ["dep:nmp-relay-lab", "dep:tokio"]
+
+[dependencies]
+nmp = { path = "../../crates/nmp" }
+nostr = "0.44.4"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+nmp-relay-lab = { path = "../../crates/nmp-relay-lab", optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util"] , optional = true }

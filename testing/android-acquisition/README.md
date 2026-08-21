@@ -1,0 +1,13 @@
+# Android acquisition reproducer
+
+Public NMP API only. `device` opens a live kind-24900 query against a caller-supplied
+Android serial's reversed localhost relay. Output contains only closed stage names.
+
+Build host lab and Android device binaries from the pinned Upay Nix environment, then:
+
+```text
+ANDROID_SERIAL=emulator-5554 testing/android-acquisition/run-device.sh
+```
+
+The caller must run it under the guarded AVD wrapper. The runner owns only relay,
+`adb reverse`, pushed executable, and their cleanup.
