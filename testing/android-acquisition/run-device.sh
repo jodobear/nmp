@@ -4,7 +4,7 @@ set -euo pipefail
 : "${ANDROID_SERIAL:?caller must supply ANDROID_SERIAL}"
 root=$(cd "$(dirname "$0")/../.." && pwd)
 host_bin="$root/testing/android-acquisition/target/debug/nmp-relay-lab"
-device_bin="$root/testing/android-acquisition/target/aarch64-linux-android/release/device"
+device_bin="$root/testing/android-acquisition/target/x86_64-linux-android/release/device"
 remote=/data/local/tmp/nmp-acquisition-156
 lab_pid=''
 
@@ -23,6 +23,11 @@ for _ in $(seq 1 40); do
   sleep 0.1
 done
 grep -qx RELAY_READY "$root/testing/android-acquisition/.relay.out"
+abi=$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')
+if [[ "$abi" != x86_64 ]]; then
+  printf '%s\n' 'unsupported device ABI' >&2
+  exit 2
+fi
 adb -s "$ANDROID_SERIAL" reverse tcp:7001 tcp:7001
 adb -s "$ANDROID_SERIAL" push "$device_bin" "$remote" >/dev/null
 adb -s "$ANDROID_SERIAL" shell chmod 700 "$remote"
