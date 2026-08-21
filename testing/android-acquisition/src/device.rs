@@ -1,17 +1,16 @@
 use std::collections::BTreeSet;
+use std::env;
 use std::fs::OpenOptions;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use nmp::{Demand, Engine, EngineConfig, EngineError, Filter, Freshness, LiveQuery, ReadRouting};
-use nmp_store::RedbStore;
+use nmp::{
+    Demand, Engine, EngineConfig, EngineError, Filter, Freshness, LiveQuery, ReadRouting,
+    SourceStatus,
+};
+use nmp_store::{RedbStore, RedbStoreOpenError, RedbStoreResetError};
 use nostr::RelayUrl;
 use redb::Database;
 use rustix::fs::{flock, FlockOperation};
-
-const REDB_PATH: &str = "/data/local/tmp/nmp-acquisition-156-redb.redb";
-const LOCK_PATH: &str = "/data/local/tmp/nmp-acquisition-156-lock.redb";
-const STORE_PATH: &str = "/data/local/tmp/nmp-acquisition-156-store.redb";
-const ENGINE_PATH: &str = "/data/local/tmp/nmp-acquisition-156-engine.redb";
 
 fn fail(stage: &str) -> ! {
     println!("RESULT=FAIL stage={stage}");
@@ -32,7 +31,13 @@ fn connect_fail(error: EngineError) -> ! {
 }
 
 fn main() {
-    let redb = match Database::create(REDB_PATH) {
+    let Ok([redb_path, lock_path, store_path, engine_path]): Result<[String; 4], _> =
+        env::args().skip(1).collect::<Vec<_>>().try_into()
+    else {
+        fail("ARGS");
+    };
+
+    let redb = match Database::create(&redb_path) {
         Ok(redb) => redb,
         Err(_) => fail("REDB"),
     };
@@ -43,7 +48,7 @@ fn main() {
         .read(true)
         .write(true)
         .create(true)
-        .open(LOCK_PATH)
+        .open(&lock_path)
     {
         Ok(lock) => lock,
         Err(_) => fail("LOCK"),
@@ -51,7 +56,7 @@ fn main() {
     if lock.try_lock().is_ok() {
         fail("LOCK");
     }
-    let other = match OpenOptions::new().read(true).write(true).open(LOCK_PATH) {
+    let other = match OpenOptions::new().read(true).write(true).open(&lock_path) {
         Ok(other) => other,
         Err(_) => fail("FLOCK"),
     };
@@ -63,12 +68,32 @@ fn main() {
     }
     println!("FLOCK_OK");
 
-    let store = match RedbStore::open(STORE_PATH) {
+    let store = match RedbStore::open(&store_path) {
         Ok(store) => store,
         Err(_) => fail("STORE"),
     };
+    if !matches!(
+        RedbStore::open(&store_path),
+        Err(RedbStoreOpenError::StoreAlreadyOpen { .. })
+    ) {
+        fail("STORE_SECOND_OPEN");
+    }
+    if !matches!(
+        RedbStore::reset(&store_path),
+        Err(RedbStoreResetError::StoreStillOpen { .. })
+    ) {
+        fail("STORE_LIVE_RESET");
+    }
     drop(store);
-    println!("STORE_OK");
+    let reopened = match RedbStore::open(&store_path) {
+        Ok(store) => store,
+        Err(_) => fail("STORE_REOPEN"),
+    };
+    drop(reopened);
+    if RedbStore::reset(&store_path).is_err() {
+        fail("STORE_RESET");
+    }
+    println!("STORE_LIFETIME_OK");
 
     let relay = match RelayUrl::parse("ws://127.0.0.1:7001") {
         Ok(relay) => relay,
@@ -79,7 +104,7 @@ fn main() {
             kinds: Some(BTreeSet::from([24900u16])),
             ..Filter::default()
         },
-        ReadRouting::Explicit(vec![relay]),
+        ReadRouting::Explicit(vec![relay.clone()]),
     ) {
         Ok(demand) => demand,
         Err(_) => fail("PLAN"),
@@ -91,7 +116,7 @@ fn main() {
     println!("STAGE=PLAN");
 
     let engine = match Engine::new(EngineConfig {
-        store_path: Some(ENGINE_PATH.to_string()),
+        store_path: Some(engine_path),
         max_relays: 1,
         ..EngineConfig::default()
     }) {
@@ -107,12 +132,40 @@ fn main() {
     };
     println!("STAGE=POLLER");
     println!("STAGE=REQ");
-    if subscription.recv_timeout(Duration::from_secs(20)).is_err() {
-        fail("FRAME");
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut row_id = None;
+    let mut finished = false;
+    while row_id.is_none() || !finished {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            fail("FRAME");
+        }
+        let frame = match subscription.recv_timeout(left) {
+            Ok(frame) => frame,
+            Err(_) => fail("FRAME"),
+        };
+        for delta in &frame.deltas {
+            let Some(row) = delta.row() else {
+                continue;
+            };
+            if row.kind().as_u16() != 24900 || !row.sources().contains(&relay) {
+                continue;
+            }
+            if row_id.is_some_and(|seen| seen != delta.id()) {
+                fail("EVENT");
+            }
+            row_id = Some(delta.id());
+        }
+        finished |= frame.evidence.iter().any(|evidence| {
+            evidence.sources.iter().any(|source| {
+                source.relay == relay && source.status == SourceStatus::FinishedStoredEvents
+            })
+        });
     }
     println!("STAGE=EVENT");
     println!("STAGE=EOSE");
     println!("STAGE=FRAME");
-    println!("RESULT=PASS");
     engine.shutdown();
+    println!("RESULT=PASS");
 }

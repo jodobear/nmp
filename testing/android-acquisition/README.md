@@ -11,5 +11,6 @@ Build host lab and Android device binaries from the pinned Upay Nix environment,
 ANDROID_SERIAL=emulator-5554 testing/android-acquisition/run-device.sh
 ```
 
-The caller must run it under the guarded AVD wrapper. The runner owns only relay,
-`adb reverse`, pushed executable, and their cleanup.
+The caller must run it under the guarded AVD wrapper. The runner refuses an existing
+`tcp:7001` reverse, creates one sanitized per-run device directory, and removes only
+that verified reverse and directory during teardown.

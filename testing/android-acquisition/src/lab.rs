@@ -1,3 +1,6 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
 use nmp_relay_lab::{RelayLab, Script};
 use nostr::{EventBuilder, Keys, Kind, Timestamp};
 
@@ -8,19 +11,25 @@ async fn main() {
         .custom_created_at(Timestamp::now())
         .sign_with_keys(&keys)
         .expect("fixture event signs");
-    let _relay = RelayLab::start_on_port(7001, Script::new().seed(vec![event])).await;
+    let event_id = event.id.to_hex();
+    let relay = RelayLab::start_on_port(7001, Script::new().seed(vec![event])).await;
     println!("RELAY_READY");
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
-    loop {
-        let record = _relay.record();
-        if !record.reqs().is_empty() && !record.eosed_subscription_ids().is_empty() {
-            println!("RELAY_SERVED");
-            break;
-        }
-        if tokio::time::Instant::now() >= deadline {
-            std::process::exit(1);
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    let served = relay
+        .wire()
+        .wait_for(Duration::from_secs(30), |record| {
+            let reqs = record.reqs();
+            let exact = reqs
+                .iter()
+                .find(|req| req.kinds() == BTreeSet::from([24_900]));
+            exact.is_some_and(|req| {
+                record.served_event_ids() == [event_id.clone()]
+                    && record.eosed_subscription_ids().contains(&req.sub_id)
+            })
+        })
+        .await;
+    if !served {
+        std::process::exit(1);
     }
+    println!("RELAY_SERVED");
     std::future::pending::<()>().await;
 }
