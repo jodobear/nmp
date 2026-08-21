@@ -153,7 +153,7 @@ impl Drop for StoreOwnership {
         // descriptor immediately afterwards remains the backstop for the
         // single-descriptor case, and process death remains the backstop for
         // everything else.
-        let _ = self.sidecar.unlock();
+        let _ = unlock_store(&self.sidecar);
     }
 }
 
@@ -224,14 +224,14 @@ impl RequiredLockedFileBackend {
                 })?,
         );
 
-        match try_lock_required_target(&file) {
+        match try_lock_store(&file) {
             Ok(()) => {}
-            Err(std::fs::TryLockError::WouldBlock) => {
+            Err(LockError::WouldBlock) => {
                 return Err(RedbStoreOpenError::StoreAlreadyOpen {
                     path: target.to_path_buf(),
                 });
             }
-            Err(std::fs::TryLockError::Error(source)) => {
+            Err(LockError::Error(source)) => {
                 return Err(RedbStoreOpenError::LockFailed {
                     path: target.to_path_buf(),
                     source,
@@ -259,7 +259,7 @@ impl RequiredLockedFileBackend {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
         match target_lock {
-            Some(target_lock) => unlock_required_target(&target_lock.file),
+            Some(target_lock) => unlock_store(&target_lock.file),
             None => Ok(()),
         }
     }
@@ -273,7 +273,7 @@ impl Drop for RequiredLockedFileBackend {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
         if let Some(target_lock) = target_lock {
-            let _ = unlock_required_target(&target_lock.file);
+            let _ = unlock_store(&target_lock.file);
         }
     }
 }
@@ -374,12 +374,38 @@ impl redb::StorageBackend for RequiredLockedFileBackend {
     }
 }
 
-fn try_lock_required_target(file: &File) -> Result<(), std::fs::TryLockError> {
-    file.try_lock()
+enum LockError {
+    WouldBlock,
+    Error(io::Error),
 }
 
-fn unlock_required_target(file: &File) -> io::Result<()> {
-    file.unlock()
+#[cfg(not(target_os = "android"))]
+fn try_lock_store(file: &File) -> Result<(), LockError> {
+    file.try_lock().map_err(|error| match error {
+        std::fs::TryLockError::WouldBlock => LockError::WouldBlock,
+        std::fs::TryLockError::Error(error) => LockError::Error(error),
+    })
+}
+
+#[cfg(target_os = "android")]
+fn try_lock_store(file: &File) -> Result<(), LockError> {
+    use rustix::fs::{flock, FlockOperation};
+    flock(file, FlockOperation::NonBlockingLockExclusive).map_err(|error| {
+        if error.kind() == io::ErrorKind::WouldBlock {
+            LockError::WouldBlock
+        } else {
+            LockError::Error(error.into())
+        }
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn unlock_store(file: &File) -> io::Result<()> { file.unlock() }
+
+#[cfg(target_os = "android")]
+fn unlock_store(file: &File) -> io::Result<()> {
+    use rustix::fs::{flock, FlockOperation};
+    Ok(flock(file, FlockOperation::Unlock)?)
 }
 
 /// Reset's ownership of the actual database inode.
@@ -418,7 +444,7 @@ impl Drop for LockedStoreTarget {
         // Match NMP's required backend teardown and the sidecar's #936 rule: an
         // explicit unlock releases the open-file-description lock even if a
         // concurrent fork transiently inherited a duplicate descriptor.
-        let _ = self.file.unlock();
+        let _ = unlock_store(&self.file);
     }
 }
 
@@ -481,14 +507,14 @@ fn acquire_target_for_reset(
         }
     };
 
-    match file.try_lock() {
+    match try_lock_store(&file) {
         Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
+        Err(LockError::WouldBlock) => {
             return Err(RedbStoreResetError::StoreStillOpen {
                 path: target.to_path_buf(),
             });
         }
-        Err(std::fs::TryLockError::Error(source)) => {
+        Err(LockError::Error(source)) => {
             return Err(RedbStoreResetError::LockFailed {
                 path: target.to_path_buf(),
                 source,
@@ -530,12 +556,12 @@ fn acquire_ownership_with_hooks(
         })?;
     // Nonblocking by construction: a live owner is a typed refusal, never a
     // caller that silently waits behind another process.
-    match sidecar.try_lock() {
+    match try_lock_store(&sidecar) {
         Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
+        Err(LockError::WouldBlock) => {
             return Err(StoreOwnershipError::AlreadyOpen { path: target });
         }
-        Err(std::fs::TryLockError::Error(source)) => {
+        Err(LockError::Error(source)) => {
             return Err(StoreOwnershipError::Lock {
                 path: sidecar_path,
                 source,
@@ -854,4 +880,3 @@ fn reset_store_with_hooks(
         }),
     }
 }
-

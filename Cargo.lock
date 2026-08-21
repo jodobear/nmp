@@ -1123,6 +1123,7 @@ dependencies = [
  "nmp-grammar",
  "nostr",
  "redb",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
