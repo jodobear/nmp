@@ -56,7 +56,9 @@ cleanup() {
   local status=$? cleanup_failed=0 inventory
   trap - EXIT
   if [[ -n "$lab_pid" ]]; then
-    kill "$lab_pid" 2>/dev/null || true
+    if kill -0 "$lab_pid" 2>/dev/null; then
+      kill -- "-$lab_pid" 2>/dev/null || cleanup_failed=1
+    fi
     wait "$lab_pid" 2>/dev/null || true
   fi
   if [[ $reverse_owned -eq 1 ]]; then
@@ -79,6 +81,13 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
+
+cargo build \
+  --manifest-path "$root/testing/android-acquisition/Cargo.toml" \
+  --locked \
+  --offline \
+  --features host-lab \
+  --bin nmp-relay-lab
 
 abi=$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')
 if [[ "$abi" != x86_64 ]]; then
@@ -117,7 +126,7 @@ adb -s "$ANDROID_SERIAL" shell mkdir "$remote_dir"
 adb -s "$ANDROID_SERIAL" shell test -d "$remote_dir"
 remote_owned=1
 
-"$host_bin" >"$relay_out" 2>&1 &
+setsid "$host_bin" >"$relay_out" 2>&1 &
 lab_pid=$!
 for _ in $(seq 1 40); do
   grep -qx RELAY_READY "$relay_out" && break
