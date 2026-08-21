@@ -44,6 +44,7 @@ fn main() {
     println!("STAGE=PLAN");
 
     let engine = match Engine::new(EngineConfig {
+        store_path: Some("/data/local/tmp/nmp-acquisition-156.redb".to_string()),
         max_relays: 1,
         ..EngineConfig::default()
     }) {
