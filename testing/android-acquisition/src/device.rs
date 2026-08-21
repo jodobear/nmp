@@ -1,11 +1,24 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use nmp::{Demand, Engine, EngineConfig, Filter, Freshness, LiveQuery, ReadRouting};
+use nmp::{Demand, Engine, EngineConfig, EngineError, Filter, Freshness, LiveQuery, ReadRouting};
 use nostr::RelayUrl;
 
 fn fail(stage: &str) -> ! {
     println!("RESULT=FAIL stage={stage}");
+    std::process::exit(1);
+}
+
+fn connect_fail(error: EngineError) -> ! {
+    let cause = match error {
+        EngineError::StoreOpenFailed { .. }
+        | EngineError::StoreAlreadyOpen { .. }
+        | EngineError::StoreUnsupportedSchema { .. }
+        | EngineError::StoreStillOpen { .. } => "STORE",
+        EngineError::EngineStartFailed { .. } => "RUNTIME",
+        _ => "OTHER",
+    };
+    println!("RESULT=FAIL stage=CONNECT cause={cause}");
     std::process::exit(1);
 }
 
@@ -35,7 +48,7 @@ fn main() {
         ..EngineConfig::default()
     }) {
         Ok(engine) => engine,
-        Err(_) => fail("CONNECT"),
+        Err(error) => connect_fail(error),
     };
     println!("STAGE=CONNECT");
 
